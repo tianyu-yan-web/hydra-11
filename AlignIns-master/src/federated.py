@@ -121,7 +121,8 @@ if __name__ == "__main__":
             "lockdown",
             "foolsgold",
             "rfa",
-            "hydra" # Added HyDRA
+            "hydra", # Added HyDRA
+            "mpsa"   # Added MPSA Defense
         ],
         help="aggregation function to aggregate agents' local weights",
     )

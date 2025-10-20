@@ -109,6 +109,9 @@ def train_vae(vae, data, num_epoch, device):
 
 # --- End of Helper code for HyDRA ---
 
+# Import MPSA Defense
+from mpsa_defense import MPSADefense
+
 
 class Aggregation():
     def __init__(self, agent_data_sizes, n_params, args):
@@ -120,6 +123,10 @@ class Aggregation():
         if self.args.aggr == 'foolsgold':
             self.memory_dict = dict()
             self.wv_history = []
+        
+        # Initialize MPSA Defense if selected
+        if self.args.aggr == 'mpsa':
+            self.mpsa_defense = MPSADefense(args, n_params, agent_data_sizes)
 
     def aggregate_updates(self, global_model, agent_updates_dict, reputation_scores):
 
@@ -137,6 +144,8 @@ class Aggregation():
             aggregated_updates = self.agg_avg(agent_updates_dict)
         elif self.args.aggr == 'hydra':
             aggregated_updates, reputation_scores = self.agg_hydra(agent_updates_dict, global_model, reputation_scores)
+        elif self.args.aggr == 'mpsa':
+            aggregated_updates = self.agg_mpsa(agent_updates_dict, global_model)
         elif self.args.aggr == 'alignins':
             aggregated_updates = self.agg_alignins(agent_updates_dict, cur_global_params)
         elif self.args.aggr == 'mmetric':
@@ -420,6 +429,22 @@ class Aggregation():
         aggregated_update = self.agg_avg(clipped_updates_dict)
         logging.info("--- HyDRA Aggregation Finished ---")
         return aggregated_update, reputation_scores
+
+    def agg_mpsa(self, agent_updates_dict, global_model):
+        """
+        MPSA Defense Aggregation
+        Multi-module, High-robustness Layered Defense System
+        """
+        logging.info("--- Starting MPSA Defense Aggregation ---")
+        
+        if not agent_updates_dict:
+            return torch.zeros(self.n_params, device=self.args.device)
+        
+        # Use MPSA defense system for aggregation
+        aggregated_update = self.mpsa_defense.aggregate_updates(global_model, agent_updates_dict)
+        
+        logging.info("--- MPSA Defense Aggregation Finished ---")
+        return aggregated_update
 
     def agg_rfa(self, agent_updates_dict):
         local_updates = []
