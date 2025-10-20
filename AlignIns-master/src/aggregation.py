@@ -8,6 +8,9 @@ from utils import vector_to_model, vector_to_name_param
 import sklearn.metrics.pairwise as smp
 from geom_median.torch import compute_geometric_median
 
+# Import the new layered defense system
+from layered_defense import LayeredDefenseSystem
+
 # --- Start of HyDRA specific imports ---
 import math
 from sklearn.cluster import KMeans
@@ -120,6 +123,10 @@ class Aggregation():
         if self.args.aggr == 'foolsgold':
             self.memory_dict = dict()
             self.wv_history = []
+        
+        # Initialize layered defense system if needed
+        if self.args.aggr == 'layered_defense':
+            self.layered_defense_system = None  # Will be initialized when we have a model template
 
     def aggregate_updates(self, global_model, agent_updates_dict, reputation_scores):
 
@@ -137,6 +144,8 @@ class Aggregation():
             aggregated_updates = self.agg_avg(agent_updates_dict)
         elif self.args.aggr == 'hydra':
             aggregated_updates, reputation_scores = self.agg_hydra(agent_updates_dict, global_model, reputation_scores)
+        elif self.args.aggr == 'layered_defense':
+            aggregated_updates, reputation_scores = self.agg_layered_defense(agent_updates_dict, global_model, reputation_scores)
         elif self.args.aggr == 'alignins':
             aggregated_updates = self.agg_alignins(agent_updates_dict, cur_global_params)
         elif self.args.aggr == 'mmetric':
@@ -420,6 +429,58 @@ class Aggregation():
         aggregated_update = self.agg_avg(clipped_updates_dict)
         logging.info("--- HyDRA Aggregation Finished ---")
         return aggregated_update, reputation_scores
+
+    def agg_layered_defense(self, agent_updates_dict, global_model, reputation_scores):
+        """
+        多模块、高鲁棒性的分层防御体系聚合方法
+        
+        Args:
+            agent_updates_dict: 客户端更新字典
+            global_model: 全局模型
+            reputation_scores: 历史信誉分数
+            
+        Returns:
+            Tuple: (聚合后的更新, 更新后的信誉分数)
+        """
+        logging.info("--- Starting Layered Defense Aggregation ---")
+        
+        # 初始化分层防御系统 (如果还没有初始化)
+        if self.layered_defense_system is None:
+            n_agents = len(self.agent_data_sizes)  # 总客户端数量
+            self.layered_defense_system = LayeredDefenseSystem(
+                args=self.args,
+                model_template=global_model,
+                n_agents=n_agents
+            )
+            
+            # 初始化历史信誉分数
+            if len(reputation_scores) != n_agents:
+                reputation_scores = [1.0] * n_agents
+            
+            # 将现有的信誉分数传递给分层防御系统
+            for i, score in enumerate(reputation_scores):
+                if i < len(self.layered_defense_system.reputation_scores):
+                    self.layered_defense_system.reputation_scores[i] = torch.tensor(score, device=self.args.device)
+        
+        # 执行分层防御聚合
+        try:
+            aggregated_update, updated_reputation = self.layered_defense_system.aggregate_updates(agent_updates_dict)
+            
+            # 转换信誉分数回列表格式
+            reputation_scores_list = []
+            for i in range(len(self.agent_data_sizes)):
+                if i < len(updated_reputation):
+                    reputation_scores_list.append(updated_reputation[i].item())
+                else:
+                    reputation_scores_list.append(1.0)
+            
+            logging.info("--- Layered Defense Aggregation Finished ---")
+            return aggregated_update, reputation_scores_list
+            
+        except Exception as e:
+            logging.error(f"Layered Defense Aggregation failed: {e}")
+            logging.info("Falling back to average aggregation")
+            return self.agg_avg(agent_updates_dict), reputation_scores
 
     def agg_rfa(self, agent_updates_dict):
         local_updates = []

@@ -121,7 +121,8 @@ if __name__ == "__main__":
             "lockdown",
             "foolsgold",
             "rfa",
-            "hydra" # Added HyDRA
+            "hydra", # Added HyDRA
+            "layered_defense" # Added Layered Defense System
         ],
         help="aggregation function to aggregate agents' local weights",
     )
@@ -139,6 +140,14 @@ if __name__ == "__main__":
     parser.add_argument("--lambda_c", type=float, default=1.0)
     parser.add_argument(
         "--ct", type=int, default=10, help="cluster threshold for Hydra/Snowball election"
+    )
+    
+    # Layered Defense System parameters
+    parser.add_argument(
+        "--reputation_decay", type=float, default=0.75, help="reputation decay factor (alpha) for layered defense"
+    )
+    parser.add_argument(
+        "--tau", type=float, default=2.0, help="Huber function parameter for layered defense"
     )
 
     args = parser.parse_args()
